@@ -13,6 +13,14 @@ from systemrdl.node import AddrmapNode, RootNode
 from peakrdl_sv.listener import Listener
 
 
+RESET_TYPE_MAP: dict[tuple[str, str], str] = {
+    ("high", "async"): "ActiveHighAsync",
+    ("low", "async"): "ActiveLowAsync",
+    ("high", "sync"): "ActiveHighSync",
+    ("low", "sync"): "ActiveLowSync",
+}
+
+
 class VerilogExporterBase:
     """A SystemRDL to Verilog exporter."""
 
@@ -59,11 +67,20 @@ class VerilogExporterBase:
         reg_pkg_path = outpath / f"{node.inst_name.lower()}_reg_pkg.sv"
         reg_top_path = outpath / f"{node.inst_name.lower()}_reg_top.sv"
 
+        reset_polarity = getattr(options, "reset_polarity", "high")
+        reset_type_opt = getattr(options, "reset_type", "sync")
+        reset_type = RESET_TYPE_MAP[(reset_polarity, reset_type_opt)]
+
         reg_top_tpl = Template(
             text=files("peakrdl_sv").joinpath("reg_top.sv.mako").read_text(),
         )
         with reg_top_path.open("w") as f:
-            f.write(reg_top_tpl.render(block=self.listener.top_node))
+            f.write(
+                reg_top_tpl.render(
+                    block=self.listener.top_node,
+                    reset_type=reset_type,
+                )
+            )
 
         reg_pkg_tpl = Template(
             text=files("peakrdl_sv").joinpath("reg_pkg.sv.mako").read_text(),

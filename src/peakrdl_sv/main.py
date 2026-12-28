@@ -124,6 +124,20 @@ def get_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include a FuseSoC core file",
     )
+    parser_export.add_argument(
+        "--reset-polarity",
+        default="high",
+        type=str,
+        choices=["high", "low"],
+        help="Set the reset polarity",
+    )
+    parser_export.add_argument(
+        "--reset-type",
+        default="sync",
+        type=str,
+        choices=["async", "sync"],
+        help="Set the reset type",
+    )
 
     # Install subparser
     parser_install = subparsers.add_parser(

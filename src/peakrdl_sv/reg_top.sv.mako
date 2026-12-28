@@ -50,7 +50,7 @@ module ${lblock}_reg_top
   import rdl_subreg_pkg::*;
   import ${lblock}_reg_pkg::*;
 #(
-  parameter reset_type_e ResetType = ActiveHighSync,
+  parameter reset_type_e ResetType = ${reset_type},
   localparam int AW                = ${addr_width},
   localparam int DW                = ${data_width}
 ) (
