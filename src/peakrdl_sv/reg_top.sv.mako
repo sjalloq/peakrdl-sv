@@ -121,7 +121,7 @@ module ${lblock}_reg_top
   wd_expr = f"{f.path().lower()}_wd" if f.inner.is_sw_writable else ""
   qs_expr = f"{f.path().lower()}_qs" if f.inner.is_sw_readable else ""
 
-  de_expr = f"hw2reg.{struct_path}.de" if f.inner.is_hw_writable else "'0"
+  de_expr = f"hw2reg.{struct_path}.de" if (f.inner.is_hw_writable and f.inner.implements_storage) else "'0"
   d_expr  = f"hw2reg.{struct_path}.d"  if f.inner.is_hw_writable else "'0"
 
   q_expr   = f"reg2hw.{struct_path}.q"  if f.inner.is_hw_readable else ""
@@ -133,19 +133,7 @@ module ${lblock}_reg_top
   % if f.inner.is_sw_readable:
   logic ${sv_bitarray(f)} ${qs_expr};
   % endif
-  % if not f.inner.implements_storage:
-    % if f.inner.is_hw_writable:
-      % if f.needs_qre:
-  assign ${qre_expr} = ${re_expr};
-      % endif
-  assign ${qs_expr} = ${d_expr};
-    %else:
-      % if f.inner.is_hw_readable:
-  assign ${q_expr} = ${reset_gen(f)};
-      % endif
-  assign ${qs_expr} = ${reset_gen(f)};
-    %endif
-  % elif r.inner.external:
+  % if r.inner.external:
   rdl_subreg_ext #(
     .DW (${f.inner.width})
   ) u_${f.path().lower()} (
@@ -158,6 +146,22 @@ module ${lblock}_reg_top
     .q   (${q_expr}),
     .qs  (${qs_expr})
   );
+  % elif not f.inner.implements_storage:
+    % if f.inner.is_hw_writable:
+      % if f.needs_qre:
+  assign ${qre_expr} = ${re_expr};
+      % endif
+      % if f.inner.is_sw_readable:
+  assign ${qs_expr} = ${d_expr};
+      % endif
+    % else:
+      % if f.inner.is_hw_readable:
+  assign ${q_expr} = ${reset_gen(f)};
+      % endif
+      % if f.inner.is_sw_readable:
+  assign ${qs_expr} = ${reset_gen(f)};
+      % endif
+    % endif
   % else:
   rdl_subreg #(
     .DW         (${f.inner.width}),

@@ -138,7 +138,7 @@ class Field(NodeWrapper["Register", FieldNode, None]):
         and no register is implemented, just a wire. In this case there is no entry in
         the reg2hw struct for this field.
         """
-        return self.needs_qe or self.needs_qre or self.inner.implements_storage
+        return self.needs_qe or self.needs_qre or self.inner.is_hw_readable
 
     @property
     def absolute_address(self) -> int:
@@ -146,7 +146,7 @@ class Field(NodeWrapper["Register", FieldNode, None]):
         address_base = self.parent.inner.absolute_address
         if not self.parent.is_wide:
             return address_base
-        return address_base + (self.inner.msb // 8)
+        return address_base + (self.inner.lsb // 8)
 
     def get_bit_slice(self) -> str:
         """Return a bit slice defining the width of the field.
@@ -189,7 +189,7 @@ class Field(NodeWrapper["Register", FieldNode, None]):
             int: The number of bits
 
         """
-        bits = self.inner.width if self.inner.implements_storage else 0
+        bits = self.inner.width if self.inner.is_hw_readable else 0
         return bits + int(self.needs_qe) + int(self.needs_qre)
 
     def get_hw2reg_struct_bits(self) -> int:
@@ -197,17 +197,13 @@ class Field(NodeWrapper["Register", FieldNode, None]):
 
         As above, but for the 'd', 'de' bits.
 
-        REVISIT: at the moment we don't check whether the field sw/hw access properties
-        result in a storage requirement.  This needs to be udpated.  In some cases we
-        need to implement a constant or a passthrough wire.
-
         Returns:
             int: The number of bits
 
         """
         if not self.inner.is_hw_writable:
             return 0
-        return self.inner.width + int(not self.inner.external)
+        return self.inner.width + int(self.inner.implements_storage)
 
 
 class Register(NodeWrapper[Union["AddressMap", "RegisterFile"], RegNode, Field]):
@@ -249,7 +245,7 @@ class Register(NodeWrapper[Union["AddressMap", "RegisterFile"], RegNode, Field])
     @property
     def present_in_reg2hw(self) -> bool:
         """Return True if the register will be present in the reg2hw struct."""
-        return self.needs_qe or self.needs_qre or self.inner.has_hw_readable
+        return any(f.present_in_reg2hw for f in self)
 
     @property
     def present_in_hw2reg(self) -> bool:

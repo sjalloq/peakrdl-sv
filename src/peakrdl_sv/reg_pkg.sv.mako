@@ -23,7 +23,7 @@ package ${lname}_reg_pkg;
   // ${r.path()}
   typedef struct packed {
   % if len(r.children) == 1:
-    % if r.children[0].inner.implements_storage:
+    % if r.children[0].inner.is_hw_readable:
     logic ${sv_bitarray(r.children[0])}q;
     % endif
     % if r.children[0].needs_qe:
@@ -36,7 +36,7 @@ package ${lname}_reg_pkg;
     ## Only create the substruct if the field is present in reg2hw struct
     % for f in filter(lambda f : f.present_in_reg2hw, reversed(r.children)):
     struct packed {
-      % if f.inner.implements_storage:
+      % if f.inner.is_hw_readable:
       logic ${sv_bitarray(f)}q;
       % endif
       % if f.needs_qe:
@@ -54,18 +54,20 @@ package ${lname}_reg_pkg;
   % endfor
   % endif
 
+  % if block.has_hw2reg:
   % for r in registers:
+  % if r.present_in_hw2reg:
   // ${r.path()}
   typedef struct packed {
     % if len(r.children) == 1:
-    logic ${sv_bitarray(r.children[0])} d;
+    logic ${sv_bitarray(r.children[0])}d;
     % if r.children[0].inner.implements_storage:
     logic de;
     % endif
     % else:
-    % for f in reversed(r.children):
+    % for f in filter(lambda f: f.inner.is_hw_writable, reversed(r.children)):
     struct packed {
-      logic ${sv_bitarray(f)} d;
+      logic ${sv_bitarray(f)}d;
     % if f.inner.implements_storage:
       logic de;
     % endif
@@ -73,8 +75,10 @@ package ${lname}_reg_pkg;
     % endfor
     % endif
   } ${hw2reg_t_gen(r)};
+  % endif
 
-  % endfor \
+  % endfor
+  % endif
 
   ## Only create the reg2hw if there is atleast one register requiring q, qe or qre signals.
   %if block.has_reg2hw:
@@ -91,7 +95,6 @@ package ${lname}_reg_pkg;
   lsb = msb - reg_bits + 1
   tmp += reg_bits
   comment = f"// {msb}:{lsb}"
-  lsb = msb + 1
 %>\
     ${reg2hw_t_gen(r)} ${r.path().lower()}; ${comment}
   % endfor
@@ -113,7 +116,6 @@ package ${lname}_reg_pkg;
   lsb = msb - reg_bits + 1
   tmp += reg_bits
   comment = f"// {msb}:{lsb}"
-  lsb = msb + 1
 %>\
     ${hw2reg_t_gen(r)} ${r.path().lower()}; ${comment}
   % endfor
@@ -147,6 +149,6 @@ ${reg.inner.owning_addrmap.inst_name.lower()}_reg2hw_${reg.path().lower()}_t
 </%def>\
 <%def name="sv_bitarray(field)" filter="trim">\
 % if field.inner.width > 1:
-[${field.inner.width-1}:0]
+[${field.inner.width-1}:0] \
 % endif
 </%def>
