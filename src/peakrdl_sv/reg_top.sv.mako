@@ -58,11 +58,12 @@ module ${lblock}_reg_top
   input logic rst,
 
   // CPU I/F
-  input logic           reg_we,
-  input logic           reg_re,
-  input logic [AW-1:0]  reg_addr,
-  input logic [DW-1:0]  reg_wdata,
+  input  logic          reg_we,
+  input  logic          reg_re,
+  input  logic [AW-1:0] reg_addr,
+  input  logic [DW-1:0] reg_wdata,
   output logic [DW-1:0] reg_rdata,
+  output logic          reg_err,
 
   // HW I/F
   % if block.has_reg2hw and block.has_hw2reg:
@@ -80,9 +81,12 @@ module ${lblock}_reg_top
   // --------------------------------------------------------------------------------
   // Software Logic Declarations
   // --------------------------------------------------------------------------------
+<%
+  unused_nets = ["reg_wdata"]
+%>
 
   % for r in registers:
-  % if r.inner.has_sw_readable:
+  % if r.needs_qre:
   % for enable in reg_enables[r.path().lower()]['re']:
   logic ${enable};
   % endfor
@@ -92,7 +96,9 @@ module ${lblock}_reg_top
   logic ${enable};
   % endfor
   % for f in r:
+  % if f.inner.is_sw_writable:
   logic ${sv_bitarray(f)} ${f.path().lower()}_wd;
+  % endif
   % endfor
   % endif
   % endfor
@@ -113,20 +119,30 @@ module ${lblock}_reg_top
 
   if r.is_wide:
     we_expr = reg_enables[r.path().lower()]['we'][subreg_idx] if f.inner.is_sw_writable else "'0"
-    re_expr = reg_enables[r.path().lower()]['re'][subreg_idx] if f.needs_qre else ""
+    re_expr = reg_enables[r.path().lower()]['re'][subreg_idx] if f.needs_qre else "'0"
   else:
     we_expr = f"{r.path().lower()}_we" if f.inner.is_sw_writable else "'0"
-    re_expr = f"{r.path().lower()}_re" if f.needs_qre else ""
+    re_expr = f"{r.path().lower()}_re" if f.needs_qre else "'0"
 
-  wd_expr = f"{f.path().lower()}_wd" if f.inner.is_sw_writable else ""
-  qs_expr = f"{f.path().lower()}_qs" if f.inner.is_sw_readable else ""
+  wd_expr = f"{f.path().lower()}_wd" if f.inner.is_sw_writable else "'0"
+  qs_expr = f"{f.path().lower()}_qs" if f.inner.is_sw_readable else f"{f.path().lower()}_qs_unused"
 
   de_expr = f"hw2reg.{struct_path}.de" if (f.inner.is_hw_writable and f.inner.implements_storage) else "'0"
   d_expr  = f"hw2reg.{struct_path}.d"  if f.inner.is_hw_writable else "'0"
 
-  q_expr   = f"reg2hw.{struct_path}.q"  if f.inner.is_hw_readable else ""
-  qe_expr  = f"reg2hw.{struct_path}.qe" if f.needs_qe else ""
-  qre_expr = f"reg2hw.{struct_path}.re" if f.needs_qre else ""
+  q_expr   = f"reg2hw.{struct_path}.q"  if f.inner.is_hw_readable else f"{f.path().lower()}_q_unused"
+  qe_expr  = f"reg2hw.{struct_path}.qe" if f.needs_qe else f"{f.path().lower()}_qe_unused"
+  qre_expr = f"reg2hw.{struct_path}.re" if f.needs_qre else f"{f.path().lower()}_qre_unused"
+
+  if r.inner.external or f.inner.implements_storage:
+    if not f.inner.is_sw_readable:
+      unused_nets.append(qs_expr)
+    if not f.inner.is_hw_readable:
+      unused_nets.append(q_expr)
+    if not f.needs_qe:
+      unused_nets.append(qe_expr)
+    if not f.needs_qre:
+      unused_nets.append(qre_expr)
 
 %>\
   // Register[${r.name}] Field[${f.name}] Bits[${f.get_bit_slice()}]
@@ -134,6 +150,18 @@ module ${lblock}_reg_top
   logic ${sv_bitarray(f)} ${qs_expr};
   % endif
   % if r.inner.external:
+  % if not f.inner.is_sw_readable:
+  logic ${sv_bitarray(f)} ${qs_expr};
+  % endif
+  % if not f.inner.is_hw_readable:
+  logic ${sv_bitarray(f)} ${q_expr};
+  % endif
+  % if not f.needs_qe:
+  logic ${qe_expr};
+  % endif
+  % if not f.needs_qre:
+  logic ${qre_expr};
+  % endif
   rdl_subreg_ext #(
     .DW (${f.inner.width})
   ) u_${f.path().lower()} (
@@ -163,6 +191,18 @@ module ${lblock}_reg_top
       % endif
     % endif
   % else:
+  % if not f.inner.is_sw_readable:
+  logic ${sv_bitarray(f)} ${qs_expr};
+  % endif
+  % if not f.inner.is_hw_readable:
+  logic ${sv_bitarray(f)} ${q_expr};
+  % endif
+  % if not f.needs_qe:
+  logic ${qe_expr};
+  % endif
+  % if not f.needs_qre:
+  logic ${qre_expr};
+  % endif
   rdl_subreg #(
     .DW         (${f.inner.width}),
     .ResetType  (ResetType),
@@ -196,7 +236,6 @@ module ${lblock}_reg_top
     addr_hit = '0;
     % for i,r in enumerate(registers):
 <%
-    write_enables = reg_enables[r.path().lower()]['we']
     base_idx = reg_enables[r.path().lower()]['idx']
 %>\
     % for i in range(r.subregs):
@@ -209,6 +248,8 @@ module ${lblock}_reg_top
     % endfor
   end
 
+  assign reg_err = (reg_we || reg_re) && !(|addr_hit);
+
   // --------------------------------------------------------------------------------
   // Write Enables
   // --------------------------------------------------------------------------------
@@ -217,9 +258,9 @@ module ${lblock}_reg_top
     % if r.inner.has_sw_writable:
 ${register_we_gen(r,i)}\
     % endif
-    % if r.inner.has_sw_readable:
+    % if r.needs_qre:
 ${register_re_gen(r,i)}\
-    %endif
+    % endif
   % if len(r.children) == 1:
 ${field_wd_gen(r.children[0])}\
   % else:
@@ -235,7 +276,7 @@ ${field_wd_gen(f)}\
 
   always_comb begin
     reg_rdata = '0;
-    unique case (1'b1)
+    case (1'b1)
   % for i, r in enumerate(registers):
 <%
     idx = reg_enables[r.path().lower()]['idx']
@@ -261,6 +302,8 @@ ${rdata_gen(f)}\
       end
     endcase
   end
+
+  wire unused_ok = &{1'b0, ${", ".join(unused_nets)}, 1'b0};
 
 endmodule
 <%def name="register_we_gen(reg, idx)">\
