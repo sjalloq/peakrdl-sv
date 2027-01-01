@@ -1,0 +1,4 @@
+[[waivers]]
+file = "**/*.sv"
+diagnostic = ["unused-but-set-variable", "unused-net", "unused-variable"]
+regex = 'unused_ok'
