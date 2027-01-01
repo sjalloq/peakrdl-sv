@@ -17,7 +17,7 @@ module rdl_subreg_arb
     input logic [DW-1:0] d,
 
     // From register
-    input [DW-1:0] q,
+    input logic [DW-1:0] q,
 
     // To register
     output logic          wr_en,
@@ -30,6 +30,7 @@ module rdl_subreg_arb
 
   if (OnWrite == OnWriteNone) begin : gen_write
     // No special side effects; software has higher priority.
+    wire unused_ok = &{1'b0, q, 1'b0};
     assign wr_en   = we || de;
     assign wr_data = we ? wd : d;
 

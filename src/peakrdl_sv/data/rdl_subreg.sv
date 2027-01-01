@@ -39,13 +39,13 @@ module rdl_subreg
       .OnRead(OnRead),
       .OnWrite(OnWrite)
   ) u_arb (
-      .we,
-      .wd,
-      .de,
-      .d,
-      .q,
-      .wr_en,
-      .wr_data
+      .we     (we),
+      .wd     (wd),
+      .de     (de),
+      .d      (d),
+      .q      (q),
+      .wr_en  (wr_en),
+      .wr_data(wr_data)
   );
 
   rdl_subreg_flop #(
@@ -53,15 +53,15 @@ module rdl_subreg
       .ResetType(ResetType),
       .ResetValue(ResetValue)
   ) u_flop (
-      .clk,
-      .rst,
-      .de(wr_en),
-      .d (wr_data),
-      .q (q)
+      .clk(clk),
+      .rst(rst),
+      .de (wr_en),
+      .d  (wr_data),
+      .q  (q)
   );
 
-  assign qs  = q;  // REVISIT: look at OnReadClear race condition for SW/HW simultaneous access.
-  assign qe  = wr_en;  // REVISIT: qe needs to be asserted on read with side effects.
+  assign qs  = q;
+  assign qe  = we;
   assign qre = re;
 
 endmodule

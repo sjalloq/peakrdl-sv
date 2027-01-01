@@ -5,12 +5,12 @@ module rdl_subreg_ext #(
     parameter int DW = 32
 ) (
     // inputs from SW
-    input          re,
-    input          we,
-    input [DW-1:0] wd,
+    input logic          re,
+    input logic          we,
+    input logic [DW-1:0] wd,
 
     // inputs from HW
-    input [DW-1:0] d,  // extern flop q output
+    input logic [DW-1:0] d,  // extern flop q output
 
     // output to HW
     output logic          qe,   // asserted on SW write
